@@ -11,14 +11,20 @@ public class PhotoItem {
     private final String filePath;
     private final int fallbackResId;
     private boolean marked;
+    private String note;
 
     public PhotoItem(String id, String title, String category, String filePath, int fallbackResId, boolean marked) {
+        this(id, title, category, filePath, fallbackResId, marked, "");
+    }
+
+    public PhotoItem(String id, String title, String category, String filePath, int fallbackResId, boolean marked, String note) {
         this.id = id;
         this.title = title;
         this.category = category;
         this.filePath = filePath;
         this.fallbackResId = fallbackResId;
         this.marked = marked;
+        this.note = note != null ? note : "";
     }
 
     public String getId() {
@@ -49,6 +55,14 @@ public class PhotoItem {
         this.marked = marked;
     }
 
+    public String getNote() {
+        return note;
+    }
+
+    public void setNote(String note) {
+        this.note = note != null ? note : "";
+    }
+
     public JSONObject toJson() throws JSONException {
         JSONObject obj = new JSONObject();
         obj.put("id", id);
@@ -57,6 +71,7 @@ public class PhotoItem {
         obj.put("filePath", filePath);
         obj.put("fallbackResId", fallbackResId);
         obj.put("marked", marked);
+        obj.put("note", note);
         return obj;
     }
 
@@ -67,7 +82,8 @@ public class PhotoItem {
                 obj.optString("category", "Mom & Dad"),
                 obj.optString("filePath", ""),
                 obj.optInt("fallbackResId", R.drawable.ic_launcher_foreground),
-                obj.optBoolean("marked", false)
+                obj.optBoolean("marked", false),
+                obj.optString("note", "")
         );
     }
 }

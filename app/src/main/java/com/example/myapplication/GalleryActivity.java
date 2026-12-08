@@ -1,14 +1,17 @@
 package com.example.myapplication;
 
+import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.GridLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -36,17 +39,15 @@ public class GalleryActivity extends AppCompatActivity {
 
     public static final String EXTRA_CATEGORY = "extra_category";
     public static final String EXTRA_INITIAL_COUNT = "extra_initial_count";
-    public static final String EXTRA_ACTIVE_ROLE = "extra_active_role";
 
     private static final String PREFS_NAME = "tamefamily_prefs";
     private static final String KEY_PHOTOS_JSON = "saved_photos_json";
 
     private String selectedCategory = "Mom & Dad";
     private int initialCount = 0;
-    private String activeRole = "App Developer";
 
     private final List<PhotoItem> allPhotos = new ArrayList<>();
-    private ActivityResultLauncher<String> pickImageLauncher;
+    private ActivityResultLauncher<String> pickMultipleImagesLauncher;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -58,14 +59,9 @@ public class GalleryActivity extends AppCompatActivity {
         }
         initialCount = getIntent().getIntExtra(EXTRA_INITIAL_COUNT, 0);
 
-        String role = getIntent().getStringExtra(EXTRA_ACTIVE_ROLE);
-        if (role != null && !role.trim().isEmpty()) {
-            activeRole = role;
-        }
-
-        pickImageLauncher = registerForActivityResult(
-                new ActivityResultContracts.GetContent(),
-                this::handlePickedImageUri
+        pickMultipleImagesLauncher = registerForActivityResult(
+                new ActivityResultContracts.GetMultipleContents(),
+                this::handlePickedImageUris
         );
 
         loadPhotosFromStorage();
@@ -89,7 +85,6 @@ public class GalleryActivity extends AppCompatActivity {
             }
         }
 
-        // Seed starter items for the selected category if none exist yet
         for (int i = 1; i <= initialCount; i++) {
             allPhotos.add(new PhotoItem(
                     UUID.randomUUID().toString(),
@@ -97,7 +92,8 @@ public class GalleryActivity extends AppCompatActivity {
                     selectedCategory,
                     "",
                     R.drawable.ic_launcher_foreground,
-                    false
+                    false,
+                    ""
             ));
         }
         savePhotosToStorage();
@@ -117,37 +113,53 @@ public class GalleryActivity extends AppCompatActivity {
                 .apply();
     }
 
-    private void handlePickedImageUri(Uri uri) {
-        if (uri == null) {
-            return;
-        }
-        File copiedFile = copyUriToInternalFile(uri);
-        if (copiedFile == null) {
-            Toast.makeText(this, "Could not import photo from gallery", Toast.LENGTH_SHORT).show();
+    private void handlePickedImageUris(List<Uri> uris) {
+        if (uris == null || uris.isEmpty()) {
             return;
         }
 
-        int categoryCount = getCategoryPhotos().size() + 1;
-        PhotoItem newItem = new PhotoItem(
-                UUID.randomUUID().toString(),
-                selectedCategory + " Photo " + categoryCount,
-                selectedCategory,
-                copiedFile.getAbsolutePath(),
-                R.drawable.ic_launcher_foreground,
-                false
-        );
-        allPhotos.add(0, newItem);
-        savePhotosToStorage();
-        renderTwoGridGallery();
-        Toast.makeText(this, "Photo added to " + selectedCategory, Toast.LENGTH_SHORT).show();
+        int addedCount = 0;
+        int nextNumber = getCategoryPhotos().size() + 1;
+
+        for (Uri uri : uris) {
+            if (uri == null) {
+                continue;
+            }
+            File copiedFile = copyUriToInternalFile(uri, addedCount);
+            if (copiedFile != null) {
+                PhotoItem newItem = new PhotoItem(
+                        UUID.randomUUID().toString(),
+                        selectedCategory + " Photo " + (nextNumber + addedCount),
+                        selectedCategory,
+                        copiedFile.getAbsolutePath(),
+                        R.drawable.ic_launcher_foreground,
+                        false,
+                        ""
+                );
+                allPhotos.add(0, newItem);
+                addedCount++;
+            }
+        }
+
+        if (addedCount > 0) {
+            savePhotosToStorage();
+            renderTwoGridGallery();
+            Toast.makeText(
+                    this,
+                    addedCount + (addedCount == 1 ? " photo" : " photos") + " added to " + selectedCategory,
+                    Toast.LENGTH_SHORT
+            ).show();
+        } else {
+            Toast.makeText(this, "Could not import selected photos", Toast.LENGTH_SHORT).show();
+        }
     }
 
-    private File copyUriToInternalFile(Uri uri) {
+    private File copyUriToInternalFile(Uri uri, int indexOffset) {
         File dir = new File(getFilesDir(), "gallery_photos");
         if (!dir.exists() && !dir.mkdirs()) {
             return null;
         }
-        File dest = new File(dir, "photo_" + System.currentTimeMillis() + ".jpg");
+        File dest = new File(dir, "photo_" + System.currentTimeMillis() + "_" + indexOffset + ".jpg");
         try (InputStream in = getContentResolver().openInputStream(uri);
              OutputStream out = new FileOutputStream(dest)) {
             if (in == null) {
@@ -175,6 +187,17 @@ public class GalleryActivity extends AppCompatActivity {
         return result;
     }
 
+    private GradientDrawable createPillDrawable(String fillHex, String strokeHex, int strokeWidth) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setShape(GradientDrawable.RECTANGLE);
+        drawable.setCornerRadius(999f);
+        drawable.setColor(Color.parseColor(fillHex));
+        if (strokeWidth > 0) {
+            drawable.setStroke(strokeWidth, Color.parseColor(strokeHex));
+        }
+        return drawable;
+    }
+
     private void renderTwoGridGallery() {
         List<PhotoItem> categoryItems = getCategoryPhotos();
 
@@ -186,10 +209,12 @@ public class GalleryActivity extends AppCompatActivity {
         root.setPadding(28, 36, 28, 48);
         scrollView.addView(root);
 
-        // Back button at top
         Button backBtn = new Button(this);
         backBtn.setText("Back");
         backBtn.setAllCaps(false);
+        backBtn.setTextColor(Color.parseColor("#0F172A"));
+        backBtn.setBackground(createPillDrawable("#E2E8F0", "#64748B", 2));
+        backBtn.setPadding(28, 12, 28, 12);
         backBtn.setOnClickListener(v -> finish());
         root.addView(backBtn);
 
@@ -198,34 +223,28 @@ public class GalleryActivity extends AppCompatActivity {
         titleView.setTextSize(24f);
         titleView.setTypeface(null, Typeface.BOLD);
         titleView.setTextColor(Color.parseColor("#0F172A"));
-        titleView.setPadding(4, 14, 4, 4);
+        titleView.setPadding(4, 14, 4, 14);
         root.addView(titleView);
 
-        TextView roleView = new TextView(this);
-        roleView.setText("Role: " + activeRole + "  |  2-Column Grid");
-        roleView.setTextSize(13f);
-        roleView.setTextColor(Color.parseColor("#475569"));
-        roleView.setPadding(4, 0, 4, 14);
-        root.addView(roleView);
-
-        // Take Photo from Gallery button
-        Button pickFromGalleryBtn = new Button(this);
-        pickFromGalleryBtn.setText("Take Photo from Gallery");
-        pickFromGalleryBtn.setAllCaps(false);
-        pickFromGalleryBtn.setBackgroundColor(Color.parseColor("#1565C0"));
-        pickFromGalleryBtn.setTextColor(Color.WHITE);
-        pickFromGalleryBtn.setOnClickListener(v -> pickImageLauncher.launch("image/*"));
+        Button pickMultipleBtn = new Button(this);
+        pickMultipleBtn.setText("+ Add Photos");
+        pickMultipleBtn.setAllCaps(false);
+        pickMultipleBtn.setBackground(createPillDrawable("#1565C0", "#1565C0", 0));
+        pickMultipleBtn.setTextColor(Color.WHITE);
+        pickMultipleBtn.setTypeface(null, Typeface.BOLD);
+        pickMultipleBtn.setPadding(32, 22, 32, 22);
+        pickMultipleBtn.setOnClickListener(v -> pickMultipleImagesLauncher.launch("image/*"));
 
         LinearLayout.LayoutParams pickParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
         );
         pickParams.setMargins(0, 0, 0, 18);
-        root.addView(pickFromGalleryBtn, pickParams);
+        root.addView(pickMultipleBtn, pickParams);
 
         if (categoryItems.isEmpty()) {
             TextView emptyView = new TextView(this);
-            emptyView.setText("No photos in " + selectedCategory + ". Tap \"Take Photo from Gallery\" to add one.");
+            emptyView.setText("No photos in " + selectedCategory + ". Tap \"+ Add Photos\" to select one or more.");
             emptyView.setTextSize(15f);
             emptyView.setTextColor(Color.parseColor("#334155"));
             emptyView.setPadding(8, 24, 8, 8);
@@ -258,10 +277,10 @@ public class GalleryActivity extends AppCompatActivity {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.CENTER_HORIZONTAL);
         card.setBackgroundColor(item.isMarked() ? Color.parseColor("#FEF9C3") : Color.WHITE);
-        card.setPadding(16, 16, 16, 16);
+        card.setPadding(14, 14, 14, 14);
 
         ImageView imageView = new ImageView(this);
-        int imgSize = Math.max(140, cardWidth - 48);
+        int imgSize = Math.max(140, cardWidth - 40);
         LinearLayout.LayoutParams imgParams = new LinearLayout.LayoutParams(imgSize, imgSize);
         imgParams.setMargins(0, 0, 0, 10);
 
@@ -272,35 +291,83 @@ public class GalleryActivity extends AppCompatActivity {
             imageView.setImageResource(item.getFallbackResId());
         }
         imageView.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        imageView.setOnClickListener(v -> showPhotoNoteDialog(item));
         card.addView(imageView, imgParams);
 
         TextView titleTv = new TextView(this);
         titleTv.setText(item.getTitle());
-        titleTv.setTextSize(14f);
+        titleTv.setTextSize(13f);
         titleTv.setTypeface(null, Typeface.BOLD);
         titleTv.setTextColor(Color.parseColor("#0F172A"));
         titleTv.setGravity(Gravity.CENTER);
-        titleTv.setPadding(0, 0, 0, 8);
+        titleTv.setPadding(0, 0, 0, 4);
         card.addView(titleTv);
 
-        // Mark / Unmark button
+        if (item.getNote() != null && !item.getNote().trim().isEmpty()) {
+            TextView noteTv = new TextView(this);
+            noteTv.setText(item.getNote());
+            noteTv.setTextSize(12f);
+            noteTv.setTextColor(Color.parseColor("#334155"));
+            noteTv.setGravity(Gravity.CENTER);
+            noteTv.setPadding(4, 0, 4, 8);
+            card.addView(noteTv);
+        }
+
+        Button noteBtn = new Button(this);
+        noteBtn.setText(item.getNote().isEmpty() ? "Note" : "Edit Note");
+        noteBtn.setTextSize(12f);
+        noteBtn.setAllCaps(false);
+        noteBtn.setMinimumWidth(0);
+        noteBtn.setMinimumHeight(0);
+        noteBtn.setTextColor(Color.parseColor("#0F172A"));
+        noteBtn.setBackground(createPillDrawable("#E0E7FF", "#3730A3", 2));
+        noteBtn.setPadding(16, 8, 16, 8);
+        noteBtn.setOnClickListener(v -> showPhotoNoteDialog(item));
+
+        LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        noteParams.setMargins(0, 0, 0, 6);
+        card.addView(noteBtn, noteParams);
+
+        // Horizontal row for Mark and Delete buttons
+        LinearLayout actionRow = new LinearLayout(this);
+        actionRow.setOrientation(LinearLayout.HORIZONTAL);
+        actionRow.setGravity(Gravity.CENTER);
+
         Button markBtn = new Button(this);
-        markBtn.setText(item.isMarked() ? "Marked ★" : "Mark ☆");
-        markBtn.setTextSize(12f);
+        markBtn.setText(item.isMarked() ? "★" : "☆");
+        markBtn.setTextSize(13f);
         markBtn.setAllCaps(false);
+        markBtn.setMinimumWidth(0);
+        markBtn.setMinimumHeight(0);
+        markBtn.setTextColor(Color.parseColor("#0F172A"));
+        markBtn.setBackground(createPillDrawable("#F1F5F9", "#94A3B8", 2));
+        markBtn.setPadding(16, 8, 16, 8);
         markBtn.setOnClickListener(v -> {
             item.setMarked(!item.isMarked());
             savePhotosToStorage();
             renderTwoGridGallery();
         });
-        card.addView(markBtn);
 
-        // Delete button
+        LinearLayout.LayoutParams markParams = new LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f
+        );
+        markParams.setMargins(0, 0, 6, 0);
+        actionRow.addView(markBtn, markParams);
+
         Button deleteBtn = new Button(this);
-        deleteBtn.setText("Delete");
+        deleteBtn.setText("Del");
         deleteBtn.setTextSize(12f);
         deleteBtn.setAllCaps(false);
+        deleteBtn.setMinimumWidth(0);
+        deleteBtn.setMinimumHeight(0);
         deleteBtn.setTextColor(Color.parseColor("#B91C1C"));
+        deleteBtn.setBackground(createPillDrawable("#FEE2E2", "#B91C1C", 2));
+        deleteBtn.setPadding(16, 8, 16, 8);
         deleteBtn.setOnClickListener(v -> {
             deletePhotoFileIfPresent(item.getFilePath());
             allPhotos.remove(item);
@@ -308,9 +375,59 @@ public class GalleryActivity extends AppCompatActivity {
             renderTwoGridGallery();
             Toast.makeText(this, "Photo deleted", Toast.LENGTH_SHORT).show();
         });
-        card.addView(deleteBtn);
+
+        LinearLayout.LayoutParams deleteParams = new LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f
+        );
+        actionRow.addView(deleteBtn, deleteParams);
+
+        card.addView(actionRow, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+        ));
 
         return card;
+    }
+
+    private void showPhotoNoteDialog(PhotoItem item) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(40, 16, 40, 8);
+
+        TextView subLabel = new TextView(this);
+        subLabel.setText("Add a sweet memory note for this photo");
+        subLabel.setTextSize(14f);
+        subLabel.setTypeface(null, Typeface.BOLD);
+        subLabel.setTextColor(Color.parseColor("#1E3A8A"));
+        subLabel.setPadding(6, 0, 0, 12);
+        box.addView(subLabel);
+
+        final EditText noteInput = new EditText(this);
+        noteInput.setHint("Write memory note...");
+        noteInput.setText(item.getNote());
+        noteInput.setTextSize(15f);
+        noteInput.setTextColor(Color.parseColor("#0F172A"));
+        noteInput.setBackground(createPillDrawable("#EEF2FF", "#3B82F6", 4));
+        noteInput.setPadding(30, 22, 30, 22);
+        box.addView(noteInput);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Photo Memory Note")
+                .setView(box)
+                .setPositiveButton("SAVE NOTE", (d, which) -> {
+                    item.setNote(noteInput.getText().toString().trim());
+                    savePhotosToStorage();
+                    renderTwoGridGallery();
+                    Toast.makeText(this, "Memory note saved", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("CANCEL", null)
+                .show();
     }
 
     private Bitmap decodeBitmapSafely(String path, int reqWidth, int reqHeight) {

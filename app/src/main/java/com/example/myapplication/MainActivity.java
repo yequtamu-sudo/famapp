@@ -10,6 +10,7 @@ import android.os.Bundle;
 import android.text.InputType;
 import android.text.method.PasswordTransformationMethod;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -23,16 +24,11 @@ import androidx.appcompat.app.AppCompatActivity;
 public class MainActivity extends AppCompatActivity {
 
     private static final String PREFS_NAME = "tamefamily_prefs";
-    private static final String KEY_ROLE_INDEX = "selected_role_index";
+    private static final String KEY_APP_NAME = "custom_app_name";
     private static final String KEY_PIN_CODE = "user_pin_code";
     private static final String KEY_PIN_ENABLED = "pin_lock_enabled";
+    private static final String DEFAULT_APP_NAME = "Tamefamily";
     private static final String DEFAULT_PIN = "1234";
-
-    private static final String[] ROLES = {
-            "Database Administrator",
-            "Web Developer",
-            "App Developer"
-    };
 
     private static final String[] CATEGORIES = {
             "Mom & Dad",
@@ -52,11 +48,11 @@ public class MainActivity extends AppCompatActivity {
             "#AD1457"
     };
 
-    private int currentRoleIndex = 0;
     private boolean isUnlocked = true;
     private boolean pendingUnlockPrompt = false;
+    private String currentAppName = DEFAULT_APP_NAME;
 
-    private TextView roleSubtitleView;
+    private TextView titleView;
     private TextView pinStatusView;
 
     @Override
@@ -64,13 +60,9 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
 
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        try {
-            currentRoleIndex = prefs.getInt(KEY_ROLE_INDEX, 0);
-        } catch (ClassCastException e) {
-            currentRoleIndex = 0;
-        }
-        if (currentRoleIndex < 0 || currentRoleIndex >= ROLES.length) {
-            currentRoleIndex = 0;
+        currentAppName = prefs.getString(KEY_APP_NAME, DEFAULT_APP_NAME);
+        if (currentAppName == null || currentAppName.trim().isEmpty()) {
+            currentAppName = DEFAULT_APP_NAME;
         }
 
         boolean pinEnabled = false;
@@ -120,7 +112,7 @@ public class MainActivity extends AppCompatActivity {
         aboutLeftBtn.setTypeface(null, Typeface.BOLD);
         aboutLeftBtn.setTextColor(Color.parseColor("#0F172A"));
         aboutLeftBtn.setAllCaps(false);
-        aboutLeftBtn.setBackground(createHeaderPillDrawable("#E0E7FF", "#3730A3"));
+        aboutLeftBtn.setBackground(createPillDrawable("#E0E7FF", "#3730A3", 3));
         aboutLeftBtn.setPadding(28, 12, 28, 12);
 
         RelativeLayout.LayoutParams aboutLeftParams = new RelativeLayout.LayoutParams(
@@ -128,15 +120,14 @@ public class MainActivity extends AppCompatActivity {
                 RelativeLayout.LayoutParams.WRAP_CONTENT
         );
         aboutLeftParams.addRule(RelativeLayout.ALIGN_PARENT_START);
+        aboutLeftParams.addRule(RelativeLayout.CENTER_VERTICAL);
         topBar.addView(aboutLeftBtn, aboutLeftParams);
 
         aboutLeftBtn.setOnClickListener(v -> {
             if (!ensureUnlocked()) {
                 return;
             }
-            Intent intent = new Intent(MainActivity.this, AboutMeActivity.class);
-            intent.putExtra(AboutMeActivity.EXTRA_CURRENT_ROLE, ROLES[currentRoleIndex]);
-            startActivity(intent);
+            startActivity(new Intent(MainActivity.this, AboutMeActivity.class));
         });
 
         Button settingsPill = new Button(this);
@@ -145,7 +136,7 @@ public class MainActivity extends AppCompatActivity {
         settingsPill.setTypeface(null, Typeface.BOLD);
         settingsPill.setTextColor(Color.parseColor("#0F172A"));
         settingsPill.setAllCaps(false);
-        settingsPill.setBackground(createHeaderPillDrawable("#DBEAFE", "#1E3A8A"));
+        settingsPill.setBackground(createPillDrawable("#DBEAFE", "#1E3A8A", 3));
         settingsPill.setPadding(28, 12, 28, 12);
 
         RelativeLayout.LayoutParams settingsRightParams = new RelativeLayout.LayoutParams(
@@ -153,17 +144,18 @@ public class MainActivity extends AppCompatActivity {
                 RelativeLayout.LayoutParams.WRAP_CONTENT
         );
         settingsRightParams.addRule(RelativeLayout.ALIGN_PARENT_END);
+        settingsRightParams.addRule(RelativeLayout.CENTER_VERTICAL);
         topBar.addView(settingsPill, settingsRightParams);
 
         settingsPill.setOnClickListener(v -> {
             if (ensureUnlocked()) {
-                showPinSettingsDialog();
+                showSettingsDialog();
             }
         });
 
         // Main Heading
-        TextView titleView = new TextView(this);
-        titleView.setText("Tamefamily");
+        titleView = new TextView(this);
+        titleView.setText(currentAppName);
         titleView.setTextSize(28f);
         titleView.setTypeface(null, Typeface.BOLD);
         titleView.setTextColor(Color.parseColor("#0F172A"));
@@ -176,19 +168,8 @@ public class MainActivity extends AppCompatActivity {
         gallerySubView.setTextSize(15f);
         gallerySubView.setTextColor(Color.parseColor("#334155"));
         gallerySubView.setGravity(Gravity.CENTER);
-        gallerySubView.setPadding(0, 8, 0, 10);
+        gallerySubView.setPadding(0, 8, 0, 22);
         root.addView(gallerySubView);
-
-        // Active Role Subtitle (tap to cycle role)
-        roleSubtitleView = new TextView(this);
-        roleSubtitleView.setText("Role: " + ROLES[currentRoleIndex] + " (Tap to switch)");
-        roleSubtitleView.setTextSize(13f);
-        roleSubtitleView.setTypeface(null, Typeface.BOLD);
-        roleSubtitleView.setTextColor(Color.parseColor("#1D4ED8"));
-        roleSubtitleView.setGravity(Gravity.CENTER);
-        roleSubtitleView.setPadding(0, 0, 0, 20);
-        roleSubtitleView.setOnClickListener(v -> cycleRole());
-        root.addView(roleSubtitleView);
 
         // Category Pills
         for (int i = 0; i < CATEGORIES.length; i++) {
@@ -202,7 +183,7 @@ public class MainActivity extends AppCompatActivity {
             catButton.setTypeface(null, Typeface.BOLD);
             catButton.setTextColor(Color.WHITE);
             catButton.setAllCaps(false);
-            catButton.setBackground(createCategoryPillDrawable(colorHex));
+            catButton.setBackground(createPillDrawable(colorHex, colorHex, 0));
             catButton.setPadding(32, 32, 32, 32);
 
             LinearLayout.LayoutParams btnParams = new LinearLayout.LayoutParams(
@@ -219,7 +200,6 @@ public class MainActivity extends AppCompatActivity {
                 Intent intent = new Intent(MainActivity.this, GalleryActivity.class);
                 intent.putExtra(GalleryActivity.EXTRA_CATEGORY, categoryName);
                 intent.putExtra(GalleryActivity.EXTRA_INITIAL_COUNT, count);
-                intent.putExtra(GalleryActivity.EXTRA_ACTIVE_ROLE, ROLES[currentRoleIndex]);
                 startActivity(intent);
             });
         }
@@ -236,31 +216,15 @@ public class MainActivity extends AppCompatActivity {
         setContentView(scrollView);
     }
 
-    private GradientDrawable createHeaderPillDrawable(String fillHex, String strokeHex) {
+    private GradientDrawable createPillDrawable(String fillHex, String strokeHex, int strokeWidth) {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setShape(GradientDrawable.RECTANGLE);
         drawable.setCornerRadius(999f);
         drawable.setColor(Color.parseColor(fillHex));
-        drawable.setStroke(3, Color.parseColor(strokeHex));
+        if (strokeWidth > 0) {
+            drawable.setStroke(strokeWidth, Color.parseColor(strokeHex));
+        }
         return drawable;
-    }
-
-    private GradientDrawable createCategoryPillDrawable(String hexColor) {
-        GradientDrawable drawable = new GradientDrawable();
-        drawable.setShape(GradientDrawable.RECTANGLE);
-        drawable.setCornerRadius(999f);
-        drawable.setColor(Color.parseColor(hexColor));
-        return drawable;
-    }
-
-    private void cycleRole() {
-        currentRoleIndex = (currentRoleIndex + 1) % ROLES.length;
-        roleSubtitleView.setText("Role: " + ROLES[currentRoleIndex] + " (Tap to switch)");
-
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        prefs.edit().putInt(KEY_ROLE_INDEX, currentRoleIndex).apply();
-
-        Toast.makeText(this, "Role: " + ROLES[currentRoleIndex], Toast.LENGTH_SHORT).show();
     }
 
     private boolean ensureUnlocked() {
@@ -292,10 +256,10 @@ public class MainActivity extends AppCompatActivity {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         final String savedPin = prefs.getString(KEY_PIN_CODE, DEFAULT_PIN);
 
-        final EditText pinInput = createPinEditText("Enter PIN");
+        final EditText pinInput = createRoundedPinInput("Enter PIN", false);
 
         AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Unlock Tamefamily")
+                .setTitle("Unlock " + currentAppName)
                 .setMessage("Enter your PIN to continue.")
                 .setView(pinInput)
                 .setCancelable(false)
@@ -326,7 +290,7 @@ public class MainActivity extends AppCompatActivity {
         dialog.show();
     }
 
-    private void showPinSettingsDialog() {
+    private void showSettingsDialog() {
         if (isFinishing() || isDestroyed()) {
             return;
         }
@@ -336,80 +300,178 @@ public class MainActivity extends AppCompatActivity {
 
         LinearLayout container = new LinearLayout(this);
         container.setOrientation(LinearLayout.VERTICAL);
-        container.setPadding(48, 24, 48, 12);
+        container.setPadding(44, 20, 44, 12);
 
-        final EditText oldPinInput = createPinEditText("Old PIN (current: " + storedPin + ")");
-        final EditText newPinInput = createPinEditText("New PIN (4-8 digits)");
-        final EditText confirmPinInput = createPinEditText("Confirm New PIN");
+        TextView appNameLabel = new TextView(this);
+        appNameLabel.setText("App Name");
+        appNameLabel.setTextSize(14f);
+        appNameLabel.setTypeface(null, Typeface.BOLD);
+        appNameLabel.setTextColor(Color.parseColor("#0F172A"));
+        appNameLabel.setPadding(6, 0, 0, 8);
+        container.addView(appNameLabel);
 
-        LinearLayout.LayoutParams fieldParams = new LinearLayout.LayoutParams(
+        final EditText appNameInput = new EditText(this);
+        appNameInput.setText(currentAppName);
+        appNameInput.setHint("Enter app name");
+        appNameInput.setTextSize(16f);
+        appNameInput.setTextColor(Color.parseColor("#0F172A"));
+        appNameInput.setBackground(createPillDrawable("#FFFFFF", "#1565C0", 4));
+        appNameInput.setPadding(32, 22, 32, 22);
+
+        LinearLayout.LayoutParams appNameParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
         );
-        fieldParams.setMargins(0, 0, 0, 16);
+        appNameParams.setMargins(0, 0, 0, 18);
+        container.addView(appNameInput, appNameParams);
 
-        container.addView(oldPinInput, fieldParams);
-        container.addView(newPinInput, fieldParams);
-        container.addView(confirmPinInput, fieldParams);
+        // Label without "(Eye toggles visibility)"
+        TextView pinHeaderLabel = new TextView(this);
+        pinHeaderLabel.setText("Existing PIN -> New PIN");
+        pinHeaderLabel.setTextSize(14f);
+        pinHeaderLabel.setTypeface(null, Typeface.BOLD);
+        pinHeaderLabel.setTextColor(Color.parseColor("#0F172A"));
+        pinHeaderLabel.setPadding(6, 0, 0, 10);
+        container.addView(pinHeaderLabel);
+
+        LinearLayout pinRow = new LinearLayout(this);
+        pinRow.setOrientation(LinearLayout.HORIZONTAL);
+        pinRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        final EditText oldPinInput = createRoundedPinInput("Old PIN", true);
+        LinearLayout.LayoutParams oldParams = new LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f
+        );
+        oldParams.setMargins(0, 0, 10, 0);
+        pinRow.addView(oldPinInput, oldParams);
+
+        final EditText newPinInput = createRoundedPinInput("New PIN", true);
+        LinearLayout.LayoutParams newParams = new LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f
+        );
+        newParams.setMargins(10, 0, 0, 0);
+        pinRow.addView(newPinInput, newParams);
+
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        rowParams.setMargins(0, 0, 0, 14);
+        container.addView(pinRow, rowParams);
+
+        Button lockToggleBtn = new Button(this);
+        lockToggleBtn.setText(currentPinLock ? "Disable PIN Lock" : "Enable PIN Lock");
+        lockToggleBtn.setAllCaps(false);
+        lockToggleBtn.setTextColor(Color.parseColor("#0F172A"));
+        lockToggleBtn.setBackground(createPillDrawable("#E2E8F0", "#64748B", 2));
+        lockToggleBtn.setPadding(24, 14, 24, 14);
+        container.addView(lockToggleBtn);
 
         AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("PIN Settings")
-                .setMessage("Verify Old PIN to set a New PIN, or toggle PIN Lock.")
+                .setTitle("Settings")
                 .setView(container)
-                .setPositiveButton("Save New PIN", null)
-                .setNeutralButton(currentPinLock ? "Disable PIN Lock" : "Enable PIN Lock", (d, which) -> {
-                    boolean nextLockState = !currentPinLock;
-                    prefs.edit().putBoolean(KEY_PIN_ENABLED, nextLockState).apply();
-                    isUnlocked = true;
-                    updatePinStatusLabel();
-                    Toast.makeText(
-                            this,
-                            nextLockState ? "PIN Lock enabled" : "PIN Lock disabled",
-                            Toast.LENGTH_SHORT
-                    ).show();
-                })
-                .setNegativeButton("Cancel", null)
+                .setPositiveButton("SAVE", null)
+                .setNegativeButton("CANCEL", null)
                 .create();
+
+        lockToggleBtn.setOnClickListener(v -> {
+            boolean nextLockState = !prefs.getBoolean(KEY_PIN_ENABLED, false);
+            prefs.edit().putBoolean(KEY_PIN_ENABLED, nextLockState).apply();
+            isUnlocked = true;
+            updatePinStatusLabel();
+            lockToggleBtn.setText(nextLockState ? "Disable PIN Lock" : "Enable PIN Lock");
+            Toast.makeText(
+                    this,
+                    nextLockState ? "PIN Lock enabled" : "PIN Lock disabled",
+                    Toast.LENGTH_SHORT
+            ).show();
+        });
 
         dialog.setOnShowListener(d -> {
             Button saveBtn = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
             saveBtn.setOnClickListener(v -> {
+                String enteredAppName = appNameInput.getText().toString().trim();
+                if (enteredAppName.isEmpty()) {
+                    appNameInput.setError("App name cannot be empty");
+                    return;
+                }
+
                 String oldPinEntered = oldPinInput.getText().toString().trim();
                 String newPinEntered = newPinInput.getText().toString().trim();
-                String confirmPinEntered = confirmPinInput.getText().toString().trim();
 
-                if (!oldPinEntered.equals(storedPin)) {
-                    oldPinInput.setError("Old PIN does not match");
-                    return;
-                }
-                if (newPinEntered.length() < 4 || newPinEntered.length() > 8 || !newPinEntered.matches("\\d+")) {
-                    newPinInput.setError("Use 4 to 8 digits");
-                    return;
-                }
-                if (!newPinEntered.equals(confirmPinEntered)) {
-                    confirmPinInput.setError("New PINs do not match");
-                    return;
+                SharedPreferences.Editor editor = prefs.edit();
+                editor.putString(KEY_APP_NAME, enteredAppName);
+
+                if (!oldPinEntered.isEmpty() || !newPinEntered.isEmpty()) {
+                    if (!oldPinEntered.equals(storedPin)) {
+                        oldPinInput.setError("Old PIN does not match");
+                        return;
+                    }
+                    if (newPinEntered.length() < 4 || newPinEntered.length() > 8 || !newPinEntered.matches("\\d+")) {
+                        newPinInput.setError("Use 4 to 8 digits");
+                        return;
+                    }
+                    editor.putString(KEY_PIN_CODE, newPinEntered);
+                    editor.putBoolean(KEY_PIN_ENABLED, true);
                 }
 
-                prefs.edit()
-                        .putString(KEY_PIN_CODE, newPinEntered)
-                        .putBoolean(KEY_PIN_ENABLED, true)
-                        .apply();
+                editor.apply();
+                currentAppName = enteredAppName;
+                if (titleView != null) {
+                    titleView.setText(currentAppName);
+                }
                 isUnlocked = true;
                 updatePinStatusLabel();
                 dialog.dismiss();
-                Toast.makeText(this, "New PIN saved and PIN Lock enabled", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Settings saved", Toast.LENGTH_SHORT).show();
             });
         });
 
         dialog.show();
     }
 
-    private EditText createPinEditText(String hint) {
-        EditText editText = new EditText(this);
+    private EditText createRoundedPinInput(String hint, boolean withEyeToggle) {
+        final EditText editText = new EditText(this);
         editText.setHint(hint);
+        editText.setTextSize(14f);
+        editText.setSingleLine(true);
         editText.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         editText.setTransformationMethod(PasswordTransformationMethod.getInstance());
+        editText.setBackground(createPillDrawable("#FFFFFF", "#1565C0", 4));
+        editText.setPadding(24, 18, 24, 18);
+
+        if (withEyeToggle) {
+            final boolean[] visible = {false};
+            editText.setCompoundDrawablesWithIntrinsicBounds(0, 0, android.R.drawable.ic_menu_view, 0);
+            editText.setCompoundDrawablePadding(8);
+
+            editText.setOnTouchListener((v, event) -> {
+                if (event.getAction() == MotionEvent.ACTION_UP) {
+                    int drawableWidth = editText.getCompoundDrawables()[2] != null
+                            ? editText.getCompoundDrawables()[2].getBounds().width()
+                            : 0;
+                    if (drawableWidth > 0 && event.getX() >= (editText.getWidth() - editText.getPaddingRight() - drawableWidth - 20)) {
+                        visible[0] = !visible[0];
+                        if (visible[0]) {
+                            editText.setTransformationMethod(null);
+                            editText.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_NORMAL);
+                        } else {
+                            editText.setTransformationMethod(PasswordTransformationMethod.getInstance());
+                            editText.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+                        }
+                        editText.setSelection(editText.getText().length());
+                        v.performClick();
+                        return true;
+                    }
+                }
+                return false;
+            });
+        }
+
         return editText;
     }
 }
