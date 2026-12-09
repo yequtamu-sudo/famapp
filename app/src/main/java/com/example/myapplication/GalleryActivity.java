@@ -1,6 +1,7 @@
 package com.example.myapplication;
 
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -22,6 +23,7 @@ import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.FileProvider;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -187,6 +189,16 @@ public class GalleryActivity extends AppCompatActivity {
         return result;
     }
 
+    private List<PhotoItem> getMarkedCategoryPhotos() {
+        List<PhotoItem> result = new ArrayList<>();
+        for (PhotoItem item : getCategoryPhotos()) {
+            if (item.isMarked()) {
+                result.add(item);
+            }
+        }
+        return result;
+    }
+
     private GradientDrawable createPillDrawable(String fillHex, String strokeHex, int strokeWidth) {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setShape(GradientDrawable.RECTANGLE);
@@ -200,13 +212,14 @@ public class GalleryActivity extends AppCompatActivity {
 
     private void renderTwoGridGallery() {
         List<PhotoItem> categoryItems = getCategoryPhotos();
+        List<PhotoItem> markedItems = getMarkedCategoryPhotos();
 
         ScrollView scrollView = new ScrollView(this);
         scrollView.setBackgroundColor(Color.parseColor("#F1F5F9"));
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(28, 36, 28, 48);
+        root.setPadding(24, 36, 24, 48);
         scrollView.addView(root);
 
         Button backBtn = new Button(this);
@@ -223,8 +236,66 @@ public class GalleryActivity extends AppCompatActivity {
         titleView.setTextSize(24f);
         titleView.setTypeface(null, Typeface.BOLD);
         titleView.setTextColor(Color.parseColor("#0F172A"));
-        titleView.setPadding(4, 14, 4, 14);
+        titleView.setPadding(4, 14, 4, 6);
         root.addView(titleView);
+
+        TextView hintView = new TextView(this);
+        hintView.setText("Tap or hold a photo to mark/unmark it for sharing or deleting.");
+        hintView.setTextSize(13f);
+        hintView.setTextColor(Color.parseColor("#475569"));
+        hintView.setPadding(4, 0, 4, 12);
+        root.addView(hintView);
+
+        if (!markedItems.isEmpty()) {
+            LinearLayout batchBar = new LinearLayout(this);
+            batchBar.setOrientation(LinearLayout.HORIZONTAL);
+            batchBar.setGravity(Gravity.CENTER_VERTICAL);
+            batchBar.setBackgroundColor(Color.parseColor("#FEF3C7"));
+            batchBar.setPadding(14, 12, 14, 12);
+
+            TextView markedCountTv = new TextView(this);
+            markedCountTv.setText(markedItems.size() + " marked");
+            markedCountTv.setTextSize(13f);
+            markedCountTv.setTypeface(null, Typeface.BOLD);
+            markedCountTv.setTextColor(Color.parseColor("#92400E"));
+            batchBar.addView(markedCountTv, new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+            ));
+
+            Button shareMarkedBtn = new Button(this);
+            shareMarkedBtn.setText("Share Marked");
+            shareMarkedBtn.setTextSize(11f);
+            shareMarkedBtn.setAllCaps(false);
+            shareMarkedBtn.setMinimumWidth(0);
+            shareMarkedBtn.setMinimumHeight(0);
+            shareMarkedBtn.setTextColor(Color.parseColor("#065F46"));
+            shareMarkedBtn.setBackground(createPillDrawable("#D1FAE5", "#059669", 2));
+            shareMarkedBtn.setPadding(12, 8, 12, 8);
+            shareMarkedBtn.setOnClickListener(v -> shareMarkedPhotos(markedItems));
+            LinearLayout.LayoutParams shareMarkedParams = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            );
+            shareMarkedParams.setMargins(0, 0, 6, 0);
+            batchBar.addView(shareMarkedBtn, shareMarkedParams);
+
+            Button deleteMarkedBtn = new Button(this);
+            deleteMarkedBtn.setText("Del Marked");
+            deleteMarkedBtn.setTextSize(11f);
+            deleteMarkedBtn.setAllCaps(false);
+            deleteMarkedBtn.setMinimumWidth(0);
+            deleteMarkedBtn.setMinimumHeight(0);
+            deleteMarkedBtn.setTextColor(Color.parseColor("#B91C1C"));
+            deleteMarkedBtn.setBackground(createPillDrawable("#FEE2E2", "#B91C1C", 2));
+            deleteMarkedBtn.setPadding(12, 8, 12, 8);
+            deleteMarkedBtn.setOnClickListener(v -> showDeleteMarkedConfirmationDialog(markedItems));
+            batchBar.addView(deleteMarkedBtn);
+
+            LinearLayout.LayoutParams batchParams = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            );
+            batchParams.setMargins(0, 0, 0, 14);
+            root.addView(batchBar, batchParams);
+        }
 
         Button pickMultipleBtn = new Button(this);
         pickMultipleBtn.setText("+ Add Photos");
@@ -254,9 +325,9 @@ public class GalleryActivity extends AppCompatActivity {
             grid.setColumnCount(2);
 
             int screenWidth = getResources().getDisplayMetrics().widthPixels;
-            int totalHorizontalPadding = 28 * 2;
-            int cellMargin = 10;
-            int cardWidth = Math.max(200, (screenWidth - totalHorizontalPadding - (cellMargin * 4)) / 2);
+            int totalHorizontalPadding = 24 * 2;
+            int cellMargin = 8;
+            int cardWidth = Math.max(180, (screenWidth - totalHorizontalPadding - (cellMargin * 4)) / 2);
 
             for (PhotoItem item : categoryItems) {
                 GridLayout.LayoutParams cellParams = new GridLayout.LayoutParams();
@@ -277,12 +348,13 @@ public class GalleryActivity extends AppCompatActivity {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.CENTER_HORIZONTAL);
         card.setBackgroundColor(item.isMarked() ? Color.parseColor("#FEF9C3") : Color.WHITE);
-        card.setPadding(14, 14, 14, 14);
+        card.setPadding(10, 10, 10, 10);
+        card.setOnLongClickListener(v -> togglePhotoMark(item));
 
         ImageView imageView = new ImageView(this);
-        int imgSize = Math.max(140, cardWidth - 40);
+        int imgSize = Math.max(120, cardWidth - 28);
         LinearLayout.LayoutParams imgParams = new LinearLayout.LayoutParams(imgSize, imgSize);
-        imgParams.setMargins(0, 0, 0, 10);
+        imgParams.setMargins(0, 0, 0, 8);
 
         Bitmap bitmap = decodeBitmapSafely(item.getFilePath(), imgSize, imgSize);
         if (bitmap != null) {
@@ -291,12 +363,14 @@ public class GalleryActivity extends AppCompatActivity {
             imageView.setImageResource(item.getFallbackResId());
         }
         imageView.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        imageView.setOnClickListener(v -> showPhotoNoteDialog(item));
+        // Pressing the photo marks/unmarks it like gallery selection instead of opening note
+        imageView.setOnClickListener(v -> togglePhotoMark(item));
+        imageView.setOnLongClickListener(v -> togglePhotoMark(item));
         card.addView(imageView, imgParams);
 
         TextView titleTv = new TextView(this);
-        titleTv.setText(item.getTitle());
-        titleTv.setTextSize(13f);
+        titleTv.setText(item.isMarked() ? "[Marked] " + item.getTitle() : item.getTitle());
+        titleTv.setTextSize(12f);
         titleTv.setTypeface(null, Typeface.BOLD);
         titleTv.setTextColor(Color.parseColor("#0F172A"));
         titleTv.setGravity(Gravity.CENTER);
@@ -306,81 +380,76 @@ public class GalleryActivity extends AppCompatActivity {
         if (item.getNote() != null && !item.getNote().trim().isEmpty()) {
             TextView noteTv = new TextView(this);
             noteTv.setText(item.getNote());
-            noteTv.setTextSize(12f);
+            noteTv.setTextSize(11f);
             noteTv.setTextColor(Color.parseColor("#334155"));
             noteTv.setGravity(Gravity.CENTER);
-            noteTv.setPadding(4, 0, 4, 8);
+            noteTv.setPadding(2, 0, 2, 6);
             card.addView(noteTv);
         }
 
+        // Single horizontal row for Note/Edit Note, Share Photo, and Del regardless of card width
+        LinearLayout actionRow = new LinearLayout(this);
+        actionRow.setOrientation(LinearLayout.HORIZONTAL);
+        actionRow.setGravity(Gravity.CENTER_VERTICAL);
+
         Button noteBtn = new Button(this);
         noteBtn.setText(item.getNote().isEmpty() ? "Note" : "Edit Note");
-        noteBtn.setTextSize(12f);
+        noteBtn.setTextSize(9.5f);
+        noteBtn.setMaxLines(1);
         noteBtn.setAllCaps(false);
         noteBtn.setMinimumWidth(0);
         noteBtn.setMinimumHeight(0);
         noteBtn.setTextColor(Color.parseColor("#0F172A"));
         noteBtn.setBackground(createPillDrawable("#E0E7FF", "#3730A3", 2));
-        noteBtn.setPadding(16, 8, 16, 8);
+        noteBtn.setPadding(4, 6, 4, 6);
         noteBtn.setOnClickListener(v -> showPhotoNoteDialog(item));
 
         LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        noteParams.setMargins(0, 0, 0, 6);
-        card.addView(noteBtn, noteParams);
-
-        // Horizontal row for Mark and Delete buttons
-        LinearLayout actionRow = new LinearLayout(this);
-        actionRow.setOrientation(LinearLayout.HORIZONTAL);
-        actionRow.setGravity(Gravity.CENTER);
-
-        Button markBtn = new Button(this);
-        markBtn.setText(item.isMarked() ? "★" : "☆");
-        markBtn.setTextSize(13f);
-        markBtn.setAllCaps(false);
-        markBtn.setMinimumWidth(0);
-        markBtn.setMinimumHeight(0);
-        markBtn.setTextColor(Color.parseColor("#0F172A"));
-        markBtn.setBackground(createPillDrawable("#F1F5F9", "#94A3B8", 2));
-        markBtn.setPadding(16, 8, 16, 8);
-        markBtn.setOnClickListener(v -> {
-            item.setMarked(!item.isMarked());
-            savePhotosToStorage();
-            renderTwoGridGallery();
-        });
-
-        LinearLayout.LayoutParams markParams = new LinearLayout.LayoutParams(
                 0,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 1f
         );
-        markParams.setMargins(0, 0, 6, 0);
-        actionRow.addView(markBtn, markParams);
+        noteParams.setMargins(0, 0, 3, 0);
+        actionRow.addView(noteBtn, noteParams);
+
+        Button sharePhotoBtn = new Button(this);
+        sharePhotoBtn.setText("Share Photo");
+        sharePhotoBtn.setTextSize(9.5f);
+        sharePhotoBtn.setMaxLines(1);
+        sharePhotoBtn.setAllCaps(false);
+        sharePhotoBtn.setMinimumWidth(0);
+        sharePhotoBtn.setMinimumHeight(0);
+        sharePhotoBtn.setTextColor(Color.parseColor("#065F46"));
+        sharePhotoBtn.setBackground(createPillDrawable("#D1FAE5", "#059669", 2));
+        sharePhotoBtn.setPadding(4, 6, 4, 6);
+        sharePhotoBtn.setOnClickListener(v -> sharePhotoItem(item));
+
+        LinearLayout.LayoutParams shareParams = new LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1.1f
+        );
+        shareParams.setMargins(2, 0, 2, 0);
+        actionRow.addView(sharePhotoBtn, shareParams);
 
         Button deleteBtn = new Button(this);
         deleteBtn.setText("Del");
-        deleteBtn.setTextSize(12f);
+        deleteBtn.setTextSize(9.5f);
+        deleteBtn.setMaxLines(1);
         deleteBtn.setAllCaps(false);
         deleteBtn.setMinimumWidth(0);
         deleteBtn.setMinimumHeight(0);
         deleteBtn.setTextColor(Color.parseColor("#B91C1C"));
         deleteBtn.setBackground(createPillDrawable("#FEE2E2", "#B91C1C", 2));
-        deleteBtn.setPadding(16, 8, 16, 8);
-        deleteBtn.setOnClickListener(v -> {
-            deletePhotoFileIfPresent(item.getFilePath());
-            allPhotos.remove(item);
-            savePhotosToStorage();
-            renderTwoGridGallery();
-            Toast.makeText(this, "Photo deleted", Toast.LENGTH_SHORT).show();
-        });
+        deleteBtn.setPadding(4, 6, 4, 6);
+        deleteBtn.setOnClickListener(v -> showDeleteConfirmationDialog(item));
 
         LinearLayout.LayoutParams deleteParams = new LinearLayout.LayoutParams(
                 0,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
-                1f
+                0.85f
         );
+        deleteParams.setMargins(3, 0, 0, 0);
         actionRow.addView(deleteBtn, deleteParams);
 
         card.addView(actionRow, new LinearLayout.LayoutParams(
@@ -389,6 +458,123 @@ public class GalleryActivity extends AppCompatActivity {
         ));
 
         return card;
+    }
+
+    private boolean togglePhotoMark(PhotoItem item) {
+        item.setMarked(!item.isMarked());
+        savePhotosToStorage();
+        renderTwoGridGallery();
+        Toast.makeText(
+                this,
+                item.isMarked() ? "Marked " + item.getTitle() : "Unmarked " + item.getTitle(),
+                Toast.LENGTH_SHORT
+        ).show();
+        return true;
+    }
+
+    private void showDeleteConfirmationDialog(PhotoItem item) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle("Delete Photo?")
+                .setMessage("Are you sure you want to delete \"" + item.getTitle() + "\"? This cannot be undone.")
+                .setPositiveButton("Delete", (dialog, which) -> {
+                    deletePhotoFileIfPresent(item.getFilePath());
+                    allPhotos.remove(item);
+                    savePhotosToStorage();
+                    renderTwoGridGallery();
+                    Toast.makeText(this, "Photo deleted", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void showDeleteMarkedConfirmationDialog(List<PhotoItem> markedItems) {
+        if (isFinishing() || isDestroyed() || markedItems.isEmpty()) {
+            return;
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle("Delete Marked Photos?")
+                .setMessage("Are you sure you want to delete " + markedItems.size() + " marked photo(s)? This cannot be undone.")
+                .setPositiveButton("Delete", (dialog, which) -> {
+                    for (PhotoItem p : markedItems) {
+                        deletePhotoFileIfPresent(p.getFilePath());
+                        allPhotos.remove(p);
+                    }
+                    savePhotosToStorage();
+                    renderTwoGridGallery();
+                    Toast.makeText(this, "Marked photos deleted", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void shareMarkedPhotos(List<PhotoItem> markedItems) {
+        ArrayList<Uri> uris = new ArrayList<>();
+        String authority = getPackageName() + ".fileprovider";
+
+        for (PhotoItem item : markedItems) {
+            if (item.getFilePath() != null && !item.getFilePath().trim().isEmpty()) {
+                File file = new File(item.getFilePath());
+                if (file.exists()) {
+                    uris.add(FileProvider.getUriForFile(this, authority, file));
+                }
+            }
+        }
+
+        if (uris.isEmpty()) {
+            Toast.makeText(this, "No saved photo files found among marked photos", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        try {
+            Intent intent;
+            if (uris.size() == 1) {
+                intent = new Intent(Intent.ACTION_SEND);
+                intent.putExtra(Intent.EXTRA_STREAM, uris.get(0));
+            } else {
+                intent = new Intent(Intent.ACTION_SEND_MULTIPLE);
+                intent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+            }
+            intent.setType("image/*");
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(intent, "Share Marked Photos"));
+        } catch (Exception e) {
+            Toast.makeText(this, "Could not share marked photos: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void sharePhotoItem(PhotoItem item) {
+        if (item.getFilePath() == null || item.getFilePath().trim().isEmpty()) {
+            Toast.makeText(this, "No saved photo file available to share", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        File file = new File(item.getFilePath());
+        if (!file.exists()) {
+            Toast.makeText(this, "Photo file not found on device", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        try {
+            String authority = getPackageName() + ".fileprovider";
+            Uri photoUri = FileProvider.getUriForFile(this, authority, file);
+
+            Intent shareIntent = new Intent(Intent.ACTION_SEND);
+            shareIntent.setType("image/*");
+            shareIntent.putExtra(Intent.EXTRA_STREAM, photoUri);
+            if (item.getNote() != null && !item.getNote().trim().isEmpty()) {
+                shareIntent.putExtra(Intent.EXTRA_TEXT, item.getNote().trim());
+            }
+            shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
+            startActivity(Intent.createChooser(shareIntent, "Share Photo"));
+        } catch (Exception e) {
+            Toast.makeText(this, "Could not share photo: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
     }
 
     private void showPhotoNoteDialog(PhotoItem item) {

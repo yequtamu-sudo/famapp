@@ -1,6 +1,8 @@
 package com.example.myapplication;
 
 import android.app.AlertDialog;
+import android.app.KeyguardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
@@ -11,11 +13,14 @@ import android.graphics.Typeface;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
 import android.text.method.PasswordTransformationMethod;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.View;
+import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -24,6 +29,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 
 import java.io.File;
@@ -38,6 +44,7 @@ public class MainActivity extends AppCompatActivity {
     private static final String DEFAULT_APP_NAME = "Tamefamily";
     private static final String DEFAULT_PIN = "1234";
     private static final int MAX_ATTEMPTS = 3;
+    private static final int REQUEST_DEVICE_CREDENTIAL_FOR_PIN_RESET = 2041;
     private static final float RECT_RADIUS = 28f;
 
     private static final String[] CATEGORIES = {
@@ -58,6 +65,7 @@ public class MainActivity extends AppCompatActivity {
 
     private boolean isUnlocked = true;
     private boolean pendingUnlockPrompt = false;
+    private boolean keepPinEnabledAfterReset = true;
     private String currentAppName = DEFAULT_APP_NAME;
     private int failedPinAttempts = 0;
 
@@ -100,6 +108,24 @@ public class MainActivity extends AppCompatActivity {
         if (hasFocus && pendingUnlockPrompt && !isUnlocked && !isFinishing() && !isDestroyed()) {
             pendingUnlockPrompt = false;
             showUnlockPinDialog();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_DEVICE_CREDENTIAL_FOR_PIN_RESET) {
+            if (resultCode == RESULT_OK) {
+                showResetPinAfterScreenLockDialog(keepPinEnabledAfterReset);
+            } else {
+                isUnlocked = false;
+                Toast.makeText(
+                        this,
+                        "Screen lock verification cancelled. PIN was not reset.",
+                        Toast.LENGTH_SHORT
+                ).show();
+                showUnlockPinDialog();
+            }
         }
     }
 
@@ -310,12 +336,12 @@ public class MainActivity extends AppCompatActivity {
                     failedPinAttempts++;
                     int remaining = MAX_ATTEMPTS - failedPinAttempts;
                     pinInput.setText("");
-                    if (remaining > 0) {
+                    if (failedPinAttempts < MAX_ATTEMPTS) {
                         pinInput.setError("Incorrect PIN (" + remaining + " tries left)");
                     } else {
                         failedPinAttempts = 0;
                         dialog.dismiss();
-                        showThreeAttemptEmailWarningDialog(true);
+                        launchScreenLockForPinReset(true);
                     }
                 }
             });
@@ -465,12 +491,12 @@ public class MainActivity extends AppCompatActivity {
                     failedPinAttempts++;
                     int remaining = MAX_ATTEMPTS - failedPinAttempts;
                     oldPinInput.setText("");
-                    if (remaining > 0) {
+                    if (failedPinAttempts < MAX_ATTEMPTS) {
                         oldPinInput.setError("Old PIN wrong (" + remaining + " tries left)");
                     } else {
                         failedPinAttempts = 0;
                         dialog.dismiss();
-                        showThreeAttemptEmailWarningDialog(false);
+                        launchScreenLockForPinReset(false);
                     }
                     return;
                 }
@@ -494,7 +520,31 @@ public class MainActivity extends AppCompatActivity {
         dialog.show();
     }
 
-    private void showThreeAttemptEmailWarningDialog(boolean keepPinEnabledAfterReset) {
+    private void launchScreenLockForPinReset(boolean keepEnabledAfterReset) {
+        keepPinEnabledAfterReset = keepEnabledAfterReset;
+        isUnlocked = false;
+
+        KeyguardManager keyguardManager = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        if (keyguardManager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            Intent lockIntent = keyguardManager.createConfirmDeviceCredentialIntent(
+                    "Verify Device Screen Lock",
+                    "3 incorrect PIN attempts reached. Confirm your phone lock screen to reset PIN."
+            );
+            if (lockIntent != null) {
+                startActivityForResult(lockIntent, REQUEST_DEVICE_CREDENTIAL_FOR_PIN_RESET);
+                return;
+            }
+        }
+
+        Toast.makeText(
+                this,
+                "No device screen lock set on phone. Set a screen lock in Settings or reset PIN here.",
+                Toast.LENGTH_LONG
+        ).show();
+        showResetPinAfterScreenLockDialog(keepEnabledAfterReset);
+    }
+
+    private void showResetPinAfterScreenLockDialog(boolean keepEnabledAfterReset) {
         if (isFinishing() || isDestroyed()) {
             return;
         }
@@ -502,64 +552,37 @@ public class MainActivity extends AppCompatActivity {
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(createRectDrawable("#1E293B", "#B91C1C", 2, RECT_RADIUS));
+        box.setBackground(createRectDrawable("#1E293B", "#38BDF8", 2, RECT_RADIUS));
         box.setPadding(36, 22, 36, 18);
-
-        TextView warningTv = new TextView(this);
-        warningTv.setText(
-                "Security Warning: 3 incorrect PIN attempts reached. Enter a recovery email address "
-                        + "and a new PIN below to reset the PIN."
-        );
-        warningTv.setTextSize(13f);
-        warningTv.setTypeface(null, Typeface.BOLD);
-        warningTv.setTextColor(Color.parseColor("#FCA5A5"));
-        warningTv.setPadding(4, 0, 4, 14);
-        box.addView(warningTv);
-
-        final EditText emailInput = new EditText(this);
-        emailInput.setHint("Recovery Email Address");
-        emailInput.setHintTextColor(Color.parseColor("#94A3B8"));
-        emailInput.setText("");
-        emailInput.setTextColor(Color.WHITE);
-        emailInput.setSingleLine(true);
-        emailInput.setInputType(InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        emailInput.setBackground(createRectDrawable("#0F172A", "#F87171", 2, RECT_RADIUS));
-        emailInput.setPadding(24, 18, 24, 18);
-        LinearLayout.LayoutParams emailParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        emailParams.setMargins(0, 0, 0, 12);
-        box.addView(emailInput, emailParams);
 
         final EditText updatedPinInput = createRoundedPinInput("New PIN (4-8 digits)", true);
         box.addView(updatedPinInput);
 
         new AlertDialog.Builder(this)
-                .setTitle("Security Warning & PIN Reset")
+                .setTitle("Reset PIN")
+                .setMessage("Enter a new 4 to 8 digit PIN.")
                 .setView(box)
                 .setCancelable(false)
-                .setPositiveButton("RESET PIN", (d, which) -> {
-                    String emailVal = emailInput.getText().toString().trim();
+                .setPositiveButton("SAVE NEW PIN", (d, which) -> {
                     String newPinVal = updatedPinInput.getText().toString().trim();
-
-                    if (emailVal.isEmpty() || !emailVal.contains("@")) {
-                        Toast.makeText(this, "Enter a valid recovery email", Toast.LENGTH_SHORT).show();
-                        return;
-                    }
                     if (newPinVal.length() < 4 || newPinVal.length() > 8 || !newPinVal.matches("\\d+")) {
                         Toast.makeText(this, "New PIN must be 4 to 8 digits", Toast.LENGTH_SHORT).show();
+                        showResetPinAfterScreenLockDialog(keepEnabledAfterReset);
                         return;
                     }
 
                     prefs.edit()
                             .putString(KEY_PIN_CODE, newPinVal)
-                            .putBoolean(KEY_PIN_ENABLED, keepPinEnabledAfterReset)
+                            .putBoolean(KEY_PIN_ENABLED, keepEnabledAfterReset)
                             .apply();
                     failedPinAttempts = 0;
                     isUnlocked = true;
                     Toast.makeText(this, "PIN reset successfully", Toast.LENGTH_SHORT).show();
                 })
-                .setNegativeButton("CANCEL", null)
+                .setNegativeButton("CANCEL", (d, which) -> {
+                    isUnlocked = false;
+                    showUnlockPinDialog();
+                })
                 .show();
     }
 
@@ -572,6 +595,10 @@ public class MainActivity extends AppCompatActivity {
         editText.setSingleLine(true);
         editText.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         editText.setTransformationMethod(PasswordTransformationMethod.getInstance());
+        editText.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            editText.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        }
         editText.setBackground(createRectDrawable("#1E293B", "#38BDF8", 3, RECT_RADIUS));
         editText.setPadding(24, 18, 24, 18);
 
