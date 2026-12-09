@@ -155,7 +155,7 @@ public class AboutMeActivity extends AppCompatActivity {
         TextView bioBody = new TextView(this);
         bioBody.setText(
                 "Hello, my name is Yaikob Tamrat/Jack and I am a Software Engineering student at Wachemo University, "
-                        + "and I am more passionate about Database Administration + Web Dev + App Dev."
+                        + "and I am more passionate on  DBA . WebDev . AppDev."
         );
         bioBody.setTextSize(15f);
         bioBody.setLineSpacing(6f, 1.18f);

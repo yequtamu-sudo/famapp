@@ -240,7 +240,7 @@ public class GalleryActivity extends AppCompatActivity {
         root.addView(titleView);
 
         TextView hintView = new TextView(this);
-        hintView.setText("Tap or hold a photo to mark/unmark it for sharing or deleting.");
+        hintView.setText("");
         hintView.setTextSize(13f);
         hintView.setTextColor(Color.parseColor("#475569"));
         hintView.setPadding(4, 0, 4, 12);
@@ -315,7 +315,7 @@ public class GalleryActivity extends AppCompatActivity {
 
         if (categoryItems.isEmpty()) {
             TextView emptyView = new TextView(this);
-            emptyView.setText("No photos in " + selectedCategory + ". Tap \"+ Add Photos\" to select one or more.");
+            emptyView.setText(" " + selectedCategory + "");
             emptyView.setTextSize(15f);
             emptyView.setTextColor(Color.parseColor("#334155"));
             emptyView.setPadding(8, 24, 8, 8);
