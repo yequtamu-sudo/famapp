@@ -346,7 +346,7 @@ public class MainActivity extends AppCompatActivity {
         root.addView(titleView);
 
         TextView gallerySubView = new TextView(this);
-        gallerySubView.setText("Family & Friends Photo Gallery");
+        gallerySubView.setText("five fixed category + please create additional ");
         gallerySubView.setTextSize(15f);
         gallerySubView.setTextColor(Color.parseColor("#334155"));
         gallerySubView.setGravity(Gravity.CENTER);
@@ -589,35 +589,64 @@ public class MainActivity extends AppCompatActivity {
         box.addView(pinInput);
 
         AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Unlock " + currentAppName)
                 .setMessage("Enter your PIN to continue.")
                 .setView(box)
                 .setCancelable(false)
+                .setNeutralButton("Leave", (d, which) -> {
+                    isUnlocked = false;
+                    d.dismiss();
+                    finishAffinity();
+                })
                 .setPositiveButton("Unlock", null)
                 .create();
 
         dialog.setOnShowListener(d -> {
             Button unlockBtn = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-            unlockBtn.setOnClickListener(v -> {
-                String entered = pinInput.getText().toString().trim();
-                if (entered.equals(savedPin)) {
-                    failedPinAttempts = 0;
-                    isUnlocked = true;
-                    dialog.dismiss();
-                    Toast.makeText(this, "Unlocked", Toast.LENGTH_SHORT).show();
-                } else {
-                    failedPinAttempts++;
-                    int remaining = MAX_ATTEMPTS - failedPinAttempts;
-                    pinInput.setText("");
-                    if (failedPinAttempts < MAX_ATTEMPTS) {
-                        pinInput.setError("Incorrect PIN (" + remaining + " tries left)");
-                    } else {
-                        failedPinAttempts = 0;
-                        dialog.dismiss();
-                        launchScreenLockForPinReset(true);
-                    }
+            Button leaveBtn = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+
+            if (leaveBtn != null) {
+                if (unlockBtn != null) {
+                    leaveBtn.setTextColor(unlockBtn.getCurrentTextColor());
                 }
-            });
+                leaveBtn.setTypeface(null, Typeface.BOLD);
+                leaveBtn.setAllCaps(true);
+                leaveBtn.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+                if (leaveBtn.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+                    LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) leaveBtn.getLayoutParams();
+                    lp.width = 0;
+                    lp.weight = 1f;
+                    leaveBtn.setLayoutParams(lp);
+                }
+            }
+
+            if (unlockBtn != null) {
+                unlockBtn.setAllCaps(true);
+                unlockBtn.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+                unlockBtn.setOnClickListener(v -> {
+                    String entered = pinInput.getText().toString().trim();
+                    if (entered.isEmpty()) {
+                        pinInput.setError("Enter your PIN first");
+                        return;
+                    }
+                    if (entered.equals(savedPin)) {
+                        failedPinAttempts = 0;
+                        isUnlocked = true;
+                        dialog.dismiss();
+                        Toast.makeText(this, "Unlocked", Toast.LENGTH_SHORT).show();
+                    } else {
+                        failedPinAttempts++;
+                        int remaining = MAX_ATTEMPTS - failedPinAttempts;
+                        pinInput.setText("");
+                        if (failedPinAttempts < MAX_ATTEMPTS) {
+                            pinInput.setError("Incorrect PIN (" + remaining + " tries left)");
+                        } else {
+                            failedPinAttempts = 0;
+                            dialog.dismiss();
+                            launchScreenLockForPinReset(true);
+                        }
+                    }
+                });
+            }
         });
         dialog.show();
     }
@@ -813,39 +842,36 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(createRectDrawable("#0F172A", "#1E3A8A", 2, RECT_RADIUS));
-        box.setPadding(36, 26, 36, 20);
+        box.setBackground(createRectDrawable("#1E293B", "#0F172A", 2, RECT_RADIUS));
+        box.setPadding(32, 24, 32, 20);
 
-        final EditText appNameInput = new EditText(this);
-        appNameInput.setText(currentAppName);
-        appNameInput.setHint("Enter app name");
-        appNameInput.setHintTextColor(Color.parseColor("#94A3B8"));
-        appNameInput.setTextSize(16f);
-        appNameInput.setTextColor(Color.WHITE);
-        appNameInput.setBackground(createRectDrawable("#1E293B", "#38BDF8", 3, RECT_RADIUS));
-        appNameInput.setPadding(28, 20, 28, 20);
-        box.addView(appNameInput);
+        final EditText nameInput = new EditText(this);
+        nameInput.setText(currentAppName);
+        nameInput.setHint("Enter app name");
+        nameInput.setTextColor(Color.WHITE);
+        nameInput.setHintTextColor(Color.parseColor("#94A3B8"));
+        nameInput.setSingleLine(true);
+        nameInput.setBackground(createRectDrawable("#0F172A", "#38BDF8", 2, RECT_RADIUS));
+        nameInput.setPadding(24, 18, 24, 18);
+        box.addView(nameInput);
 
         new AlertDialog.Builder(this)
                 .setTitle("App Name")
                 .setView(box)
+                .setNegativeButton("CANCEL", null)
                 .setPositiveButton("SAVE", (d, which) -> {
-                    String enteredName = appNameInput.getText().toString().trim();
-                    if (enteredName.isEmpty()) {
-                        appNameInput.setError("App name cannot be empty");
-                        Toast.makeText(this, "App name cannot be empty", Toast.LENGTH_SHORT).show();
-                        return;
+                    String updated = nameInput.getText().toString().trim();
+                    if (updated.isEmpty()) {
+                        updated = DEFAULT_APP_NAME;
                     }
-                    prefs.edit().putString(KEY_APP_NAME, enteredName).apply();
-                    currentAppName = enteredName;
-                    if (titleView != null) {
-                        titleView.setText(currentAppName);
-                    }
+                    currentAppName = updated;
+                    prefs.edit().putString(KEY_APP_NAME, currentAppName).apply();
+                    buildUi();
                     Toast.makeText(this, "App name updated", Toast.LENGTH_SHORT).show();
                 })
-                .setNegativeButton("CANCEL", null)
                 .show();
     }
 
@@ -853,287 +879,230 @@ public class MainActivity extends AppCompatActivity {
         if (isFinishing() || isDestroyed()) {
             return;
         }
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        final String storedPin = prefs.getString(KEY_PIN_CODE, DEFAULT_PIN);
 
-        LinearLayout container = new LinearLayout(this);
-        container.setOrientation(LinearLayout.VERTICAL);
-        container.setBackground(createRectDrawable("#0F172A", "#6A1B9A", 2, RECT_RADIUS));
-        container.setPadding(36, 24, 36, 20);
+        LinearLayout pinBox = new LinearLayout(this);
+        pinBox.setOrientation(LinearLayout.VERTICAL);
+        pinBox.setBackground(createRectDrawable("#1E293B", "#0F172A", 2, RECT_RADIUS));
+        pinBox.setPadding(36, 26, 36, 22);
 
-        final EditText oldPinInput = createRoundedPinInput("Old PIN", true);
-        LinearLayout.LayoutParams oldParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        oldParams.setMargins(0, 0, 0, 12);
-        container.addView(oldPinInput, oldParams);
+        Button changePinBtn = new Button(this);
+        changePinBtn.setText("Change PIN");
+        changePinBtn.setTextSize(16f);
+        changePinBtn.setTypeface(null, Typeface.BOLD);
+        changePinBtn.setAllCaps(false);
+        changePinBtn.setTextColor(Color.WHITE);
+        changePinBtn.setBackground(createRectDrawable("#6A1B9A", "#7E22CE", 2, RECT_RADIUS));
+        changePinBtn.setPadding(30, 24, 30, 24);
+        pinBox.addView(changePinBtn);
 
-        final EditText newPinInput = createRoundedPinInput("New PIN (4-8 digits)", true);
-        LinearLayout.LayoutParams newParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        newParams.setMargins(0, 0, 0, 12);
-        container.addView(newPinInput, newParams);
-
-        final EditText confirmPinInput = createRoundedPinInput("Confirm New PIN", true);
-        LinearLayout.LayoutParams confirmParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        container.addView(confirmPinInput, confirmParams);
-
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog pinDialog = new AlertDialog.Builder(this)
                 .setTitle("PIN Setting")
-                .setView(container)
-                .setPositiveButton("SAVE", null)
+                .setView(pinBox)
                 .setNegativeButton("CANCEL", null)
                 .create();
 
+        changePinBtn.setOnClickListener(v -> {
+            pinDialog.dismiss();
+            showResetPinAfterScreenLockDialog(true);
+        });
+
+        pinDialog.show();
+    }
+
+    private void launchScreenLockForPinReset(boolean keepEnabled) {
+        keepPinEnabledAfterReset = keepEnabled;
+        KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        if (km != null && km.isDeviceSecure()) {
+            @SuppressWarnings("deprecation")
+            Intent intent = km.createConfirmDeviceCredentialIntent(
+                    "Verify Device Lock",
+                    "Confirm your screen lock to reset your app PIN."
+            );
+            if (intent != null) {
+                @SuppressWarnings("deprecation")
+                boolean started = true;
+                //noinspection deprecation
+                startActivityForResult(intent, REQUEST_DEVICE_CREDENTIAL_FOR_PIN_RESET);
+                if (started) {
+                    return;
+                }
+            }
+        }
+        showResetPinAfterScreenLockDialog(keepEnabled);
+    }
+
+    private void showResetPinAfterScreenLockDialog(boolean keepEnabled) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        final String savedPin = prefs.getString(KEY_PIN_CODE, DEFAULT_PIN);
+
+        // First box: old PIN; second box: used first for new PIN, then cleared to confirm new PIN
+        final EditText oldPinInput = createRoundedPinInput("Old PIN", true);
+        final EditText newOrConfirmPinInput = createRoundedPinInput("New PIN (4+ digits)", true);
+        final boolean[] awaitingConfirm = {false};
+        final String[] pendingNewPin = {""};
+
+        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        gap.setMargins(0, 16, 0, 0);
+        newOrConfirmPinInput.setLayoutParams(gap);
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(createRectDrawable("#1E293B", "#0F172A", 2, RECT_RADIUS));
+        box.setPadding(32, 24, 32, 20);
+        box.addView(oldPinInput);
+        box.addView(newOrConfirmPinInput);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Change PIN")
+                .setMessage("Enter old PIN and new PIN, then confirm in the second box.")
+                .setView(box)
+                .setNegativeButton("CANCEL", null)
+                .setPositiveButton("NEXT", null)
+                .create();
+
         dialog.setOnShowListener(d -> {
-            Button saveBtn = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-            saveBtn.setOnClickListener(v -> {
-                String oldPinEntered = oldPinInput.getText().toString().trim();
-                String newPinEntered = newPinInput.getText().toString().trim();
-                String confirmPinEntered = confirmPinInput.getText().toString().trim();
+            Button actionBtn = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            actionBtn.setOnClickListener(v -> {
+                String oldEntered = oldPinInput.getText().toString().trim();
+                if (oldEntered.isEmpty()) {
+                    oldPinInput.setError("Enter old PIN first");
+                    return;
+                }
+                if (!oldEntered.equals(savedPin)) {
+                    oldPinInput.setError("Old PIN is incorrect");
+                    return;
+                }
 
-                if (!oldPinEntered.equals(storedPin)) {
-                    failedPinAttempts++;
-                    int remaining = MAX_ATTEMPTS - failedPinAttempts;
-                    oldPinInput.setText("");
-                    if (failedPinAttempts < MAX_ATTEMPTS) {
-                        oldPinInput.setError("Old PIN wrong (" + remaining + " tries left)");
-                    } else {
-                        failedPinAttempts = 0;
-                        dialog.dismiss();
-                        launchScreenLockForPinReset(false);
+                String secondValue = newOrConfirmPinInput.getText().toString().trim();
+                if (!awaitingConfirm[0]) {
+                    if (secondValue.length() < 4) {
+                        newOrConfirmPinInput.setError("PIN must be at least 4 digits");
+                        return;
                     }
-                    return;
+                    pendingNewPin[0] = secondValue;
+                    awaitingConfirm[0] = true;
+                    newOrConfirmPinInput.setText("");
+                    newOrConfirmPinInput.setHint("Confirm new PIN");
+                    actionBtn.setText("SAVE");
+                    Toast.makeText(this, "Enter the new PIN again in the second box to confirm", Toast.LENGTH_SHORT).show();
+                } else {
+                    if (secondValue.isEmpty()) {
+                        newOrConfirmPinInput.setError("Confirm your new PIN");
+                        return;
+                    }
+                    if (!secondValue.equals(pendingNewPin[0])) {
+                        newOrConfirmPinInput.setText("");
+                        newOrConfirmPinInput.setError("PINs do not match");
+                        return;
+                    }
+                    prefs.edit()
+                            .putString(KEY_PIN_CODE, pendingNewPin[0])
+                            .putBoolean(KEY_PIN_ENABLED, keepEnabled)
+                            .apply();
+                    isUnlocked = true;
+                    dialog.dismiss();
+                    Toast.makeText(this, "PIN updated", Toast.LENGTH_SHORT).show();
                 }
-
-                if (newPinEntered.length() < 4 || newPinEntered.length() > 8 || !newPinEntered.matches("\\d+")) {
-                    newPinInput.setText("");
-                    confirmPinInput.setText("");
-                    newPinInput.setError("Use 4 to 8 digits");
-                    return;
-                }
-
-                if (!newPinEntered.equals(confirmPinEntered)) {
-                    confirmPinInput.setText("");
-                    confirmPinInput.setError("New PIN and Confirm PIN do not match");
-                    return;
-                }
-
-                prefs.edit()
-                        .putString(KEY_PIN_CODE, newPinEntered)
-                        .putBoolean(KEY_PIN_ENABLED, true)
-                        .apply();
-                failedPinAttempts = 0;
-                isUnlocked = true;
-                dialog.dismiss();
-                Toast.makeText(this, "PIN confirmed, saved & lock enabled", Toast.LENGTH_SHORT).show();
             });
         });
         dialog.show();
     }
 
-    private void launchScreenLockForPinReset(boolean keepEnabledAfterReset) {
-        keepPinEnabledAfterReset = keepEnabledAfterReset;
-        isUnlocked = false;
+    private EditText createRoundedPinInput(String hint, boolean masked) {
+        final EditText input = new EditText(this);
+        input.setHint(hint);
+        input.setTextColor(Color.WHITE);
+        input.setHintTextColor(Color.parseColor("#94A3B8"));
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER);
+        input.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        input.setTransformationMethod(masked ? PasswordTransformationMethod.getInstance() : null);
+        input.setBackground(createRectDrawable("#0F172A", "#38BDF8", 2, RECT_RADIUS));
+        input.setPadding(24, 20, 76, 20);
 
-        KeyguardManager keyguardManager = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
-        if (keyguardManager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            Intent lockIntent = keyguardManager.createConfirmDeviceCredentialIntent(
-                    "Verify Device Screen Lock",
-                    "3 incorrect PIN attempts reached. Confirm your phone lock screen to reset PIN."
-            );
-            if (lockIntent != null) {
-                startActivityForResult(lockIntent, REQUEST_DEVICE_CREDENTIAL_FOR_PIN_RESET);
-                return;
-            }
-        }
+        final Drawable eyeIcon = createEyeIconDrawable(masked);
+        input.setCompoundDrawablesWithIntrinsicBounds(null, null, eyeIcon, null);
 
-        Toast.makeText(
-                this,
-                "No device screen lock set on phone. Set a screen lock in Settings or reset PIN here.",
-                Toast.LENGTH_LONG
-        ).show();
-        showResetPinAfterScreenLockDialog(keepEnabledAfterReset);
-    }
-
-    private void showResetPinAfterScreenLockDialog(boolean keepEnabledAfterReset) {
-        if (isFinishing() || isDestroyed()) {
-            return;
-        }
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(createRectDrawable("#1E293B", "#38BDF8", 2, RECT_RADIUS));
-        box.setPadding(36, 22, 36, 18);
-
-        final EditText updatedPinInput = createRoundedPinInput("New PIN (4-8 digits)", true);
-        LinearLayout.LayoutParams newParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        newParams.setMargins(0, 0, 0, 12);
-        box.addView(updatedPinInput, newParams);
-
-        final EditText confirmUpdatedPinInput = createRoundedPinInput("Confirm New PIN", true);
-        box.addView(confirmUpdatedPinInput);
-
-        new AlertDialog.Builder(this)
-                .setTitle("Reset PIN")
-                .setMessage("Enter and confirm a new 4 to 8 digit PIN.")
-                .setView(box)
-                .setCancelable(false)
-                .setPositiveButton("SAVE NEW PIN", (d, which) -> {
-                    String newPinVal = updatedPinInput.getText().toString().trim();
-                    String confirmPinVal = confirmUpdatedPinInput.getText().toString().trim();
-                    if (newPinVal.length() < 4 || newPinVal.length() > 8 || !newPinVal.matches("\\d+")) {
-                        Toast.makeText(this, "New PIN must be 4 to 8 digits", Toast.LENGTH_SHORT).show();
-                        showResetPinAfterScreenLockDialog(keepEnabledAfterReset);
-                        return;
-                    }
-                    if (!newPinVal.equals(confirmPinVal)) {
-                        Toast.makeText(this, "PINs do not match", Toast.LENGTH_SHORT).show();
-                        showResetPinAfterScreenLockDialog(keepEnabledAfterReset);
-                        return;
-                    }
-
-                    prefs.edit()
-                            .putString(KEY_PIN_CODE, newPinVal)
-                            .putBoolean(KEY_PIN_ENABLED, keepEnabledAfterReset)
-                            .apply();
-                    failedPinAttempts = 0;
-                    isUnlocked = true;
-                    Toast.makeText(this, "PIN reset successfully", Toast.LENGTH_SHORT).show();
-                })
-                .setNegativeButton("CANCEL", (d, which) -> {
-                    isUnlocked = false;
-                    showUnlockPinDialog();
-                })
-                .show();
-    }
-
-    private EditText createRoundedPinInput(String hint, boolean withEyeToggle) {
-        final EditText editText = new EditText(this);
-        editText.setHint(hint);
-        editText.setHintTextColor(Color.parseColor("#94A3B8"));
-        editText.setTextColor(Color.WHITE);
-        editText.setTextSize(14f);
-        editText.setSingleLine(true);
-        editText.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        editText.setTransformationMethod(PasswordTransformationMethod.getInstance());
-        editText.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            editText.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        }
-        editText.setBackground(createRectDrawable("#1E293B", "#38BDF8", 3, RECT_RADIUS));
-        editText.setPadding(24, 18, 24, 18);
-
-        if (withEyeToggle) {
-            final boolean[] isShown = {false};
-            final Drawable hiddenEyeDrawable = createVisibilityIcon(false);
-            final Drawable visibleEyeDrawable = createVisibilityIcon(true);
-
-            // Start masked (hidden) with slashed eye icon
-            editText.setTransformationMethod(PasswordTransformationMethod.getInstance());
-            editText.setCompoundDrawablesWithIntrinsicBounds(null, null, hiddenEyeDrawable, null);
-            editText.setCompoundDrawablePadding(10);
-
-            // Enforce masking or showing immediately during text insertion
-            editText.addTextChangedListener(new TextWatcher() {
-                @Override
-                public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-                }
-
-                @Override
-                public void onTextChanged(CharSequence s, int start, int before, int count) {
-                    if (isShown[0]) {
-                        if (editText.getTransformationMethod() != null) {
-                            editText.setTransformationMethod(null);
-                        }
-                    } else {
-                        if (!(editText.getTransformationMethod() instanceof PasswordTransformationMethod)) {
-                            editText.setTransformationMethod(PasswordTransformationMethod.getInstance());
-                        }
-                    }
-                    editText.requestLayout();
-                    editText.invalidate();
-                }
-
-                @Override
-                public void afterTextChanged(Editable s) {
-                }
-            });
-
-            editText.setOnTouchListener((v, event) -> {
-                if (event.getAction() == MotionEvent.ACTION_UP) {
-                    Drawable rightDrawable = editText.getCompoundDrawables()[2];
-                    int drawableWidth = rightDrawable != null ? rightDrawable.getBounds().width() : 0;
-                    if (drawableWidth > 0 && event.getX() >= (editText.getWidth() - editText.getPaddingRight() - drawableWidth - 24)) {
-                        isShown[0] = !isShown[0];
-                        int cursorPos = editText.getText().length();
-                        if (isShown[0]) {
-                            // Eye shown: reveal PIN digits while typing
-                            editText.setTransformationMethod(null);
-                            editText.setCompoundDrawablesWithIntrinsicBounds(null, null, visibleEyeDrawable, null);
-                        } else {
-                            // Slashed eye: mask PIN digits as dots while typing
-                            editText.setTransformationMethod(PasswordTransformationMethod.getInstance());
-                            editText.setCompoundDrawablesWithIntrinsicBounds(null, null, hiddenEyeDrawable, null);
-                        }
-                        editText.setSelection(cursorPos);
-                        editText.requestLayout();
-                        editText.invalidate();
-                        v.performClick();
+        input.setOnTouchListener((v, event) -> {
+            if (event.getAction() == MotionEvent.ACTION_UP) {
+                Drawable rightDrawable = input.getCompoundDrawables()[2];
+                if (rightDrawable != null) {
+                    int iconWidth = rightDrawable.getIntrinsicWidth();
+                    int touchStart = input.getWidth() - input.getPaddingRight() - iconWidth - 20;
+                    if (event.getX() >= touchStart) {
+                        boolean currentlyMasked = (input.getTransformationMethod() != null);
+                        boolean nextMasked = !currentlyMasked;
+                        input.setTransformationMethod(
+                                nextMasked ? PasswordTransformationMethod.getInstance() : null
+                        );
+                        input.setCompoundDrawablesWithIntrinsicBounds(
+                                null, null, createEyeIconDrawable(nextMasked), null
+                        );
+                        input.setSelection(input.getText().length());
                         return true;
                     }
                 }
-                return false;
-            });
+            }
+            return false;
+        });
+
+        input.addTextChangedListener(new TextWatcher() {
+            private boolean selfChange = false;
+
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (selfChange) {
+                    return;
+                }
+                selfChange = true;
+                String digitsOnly = s.toString().replaceAll("\\D", "");
+                if (!digitsOnly.contentEquals(s)) {
+                    s.replace(0, s.length(), digitsOnly);
+                }
+                selfChange = false;
+            }
+        });
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         }
-        return editText;
+
+        return input;
     }
 
-    private Drawable createVisibilityIcon(boolean isVisibleMode) {
-        int sizePx = (int) (24 * getResources().getDisplayMetrics().density);
-        Bitmap bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888);
+    private Drawable createEyeIconDrawable(boolean masked) {
+        int size = 44;
+        Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
-
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        paint.setColor(Color.parseColor("#E2E8F0"));
+        paint.setColor(Color.parseColor("#CBD5E1"));
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(2.6f * (sizePx / 24f));
-        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeWidth(3f);
 
-        float w = sizePx;
-        float h = sizePx;
-        float cx = w * 0.5f;
-        float cy = h * 0.5f;
-        float rx = w * 0.38f;
-        float ry = h * 0.22f;
+        canvas.drawOval(4f, 12f, size - 4f, size - 12f, paint);
+        paint.setStyle(Paint.Style.FILL);
+        canvas.drawCircle(size / 2f, size / 2f, 5f, paint);
 
-        canvas.drawArc(cx - rx, cy - ry, cx + rx, cy + ry, 0, 360, false, paint);
-
-        Paint pupilPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        pupilPaint.setColor(Color.parseColor("#38BDF8"));
-        pupilPaint.setStyle(Paint.Style.FILL);
-        canvas.drawCircle(cx, cy, w * 0.09f, pupilPaint);
-
-        if (!isVisibleMode) {
-            Paint slashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            slashPaint.setColor(Color.parseColor("#F87171"));
-            slashPaint.setStrokeWidth(2.8f * (sizePx / 24f));
-            slashPaint.setStrokeCap(Paint.Cap.ROUND);
-            canvas.drawLine(w * 0.20f, h * 0.80f, w * 0.80f, h * 0.20f, slashPaint);
+        if (!masked) {
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(3f);
+            canvas.drawLine(7f, size - 7f, size - 7f, 7f, paint);
         }
 
-        BitmapDrawable drawable = new BitmapDrawable(getResources(), bitmap);
-        drawable.setBounds(0, 0, sizePx, sizePx);
-        return drawable;
+        return new BitmapDrawable(getResources(), bitmap);
     }
 }
